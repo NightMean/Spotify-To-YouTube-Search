@@ -9,7 +9,7 @@ It extracts the artist and track title and opens the corresponding search result
 ## Features
 
 - **Universal UI Coverage:**
-  - **Main Entity Action Bar:** Injects a YouTube search button next to Play / Save `+` / Download buttons in the header action bar on Track, Album, Playlist, and Artist pages.
+  - **Main Entity Action Bar:** Injects a YouTube search button next to Play / Save `+` / Download buttons in the header action bar on Track, Album, and Playlist pages.
   - **Sticky Top Bar:** Displays the YouTube button in the sticky top navigation header when scrolling down.
   - **Now Playing Bar:** Injects a YouTube button next to track info & Save `+` button in the bottom player bar (when logged in).
   - **Tracklist Rows:** Injects buttons into track rows across Playlists, Albums, Artist Top Tracks, and Search results so you can search any song without playing it.
@@ -33,7 +33,7 @@ It extracts the artist and track title and opens the corresponding search result
 ## How It Works
 
 1. Clicking the YouTube search icon on any track row or bottom player widget extracts the artist name and track title live.
-2. It constructs a search URL: `https://www.youtube.com/results?search_query=Artist+-+Title`.
+2. It constructs a search URL: `https://www.youtube.com/results?search_query=Artist%20Title`.
 3. It opens the search results in a new browser tab.
 
 ---

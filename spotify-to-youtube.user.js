@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Spotify to YouTube Search
 // @namespace    https://github.com/NightMean/Spotify-To-Youtube-Search
-// @version      1.1.1
+// @version      1.1.2
 // @description  Attaches an always-visible YouTube search button directly to Spotify's + button, main action bar, top bar, and player bar.
 // @author       NightMean
 // @match        https://open.spotify.com/*
@@ -51,6 +51,10 @@
             transform: scale(0.95);
         }
 
+        .s2yt-btn:focus-visible {
+            outline: 2px solid currentColor;
+        }
+
         /* Main Entity Action Bar Button */
         .s2yt-btn-action-bar {
             width: 40px;
@@ -89,45 +93,32 @@
             height: 20px;
         }
 
-        /* Tracklist row + button wrapper: Always visible container for YouTube icon with zero layout shift */
-        .s2yt-add-wrapper {
-            position: relative !important;
-            overflow: visible !important;
-            opacity: 1 !important;
-            visibility: visible !important;
-        }
-
-        /* Spotify's + SVG icon inside addBtn obeys hover (hidden by default, shown on row hover) */
-        [data-testid="tracklist-row"]:not(:hover) .s2yt-add-wrapper > svg {
-            opacity: 0 !important;
-            transition: opacity 0.15s ease;
-        }
-
-        [data-testid="tracklist-row"]:hover .s2yt-add-wrapper > svg {
-            opacity: 1 !important;
-        }
-
-        /* YouTube button: ALWAYS VISIBLE, spaced 40px to the left of + button (centered in gap, zero + shift) */
+        /* Row button: always visible, in the gap left of Spotify's + button */
         .s2yt-btn-row {
-            position: absolute;
-            right: calc(100% + 40px);
-            top: 50%;
-            transform: translateY(-50%);
+            flex: none;
+            align-self: center;
             width: 24px;
             height: 24px;
             padding: 0;
             margin: 0;
-            border-radius: 50%;
-            opacity: 0.85 !important;
-            visibility: visible !important;
-            pointer-events: auto;
-            z-index: 10;
+            opacity: 0.85;
+        }
+
+        /* Margins cancel the 24px width, so Spotify's own controls do not move.
+           Close to the + button by default: further left it covers long titles in narrow views. */
+        [data-testid="tracklist-row"] .s2yt-btn-row {
+            margin: 0 8px 0 -32px;
+        }
+
+        /* Wide main view: center the button in the free space left of the + button */
+        @container (min-width: 1000px) {
+            [data-testid="tracklist-row"] .s2yt-btn-row {
+                margin: 0 40px 0 -64px;
+            }
         }
 
         .s2yt-btn-row:hover {
-            opacity: 1 !important;
-            color: #FF0000 !important;
-            transform: translateY(-50%) scale(1.15) !important;
+            opacity: 1;
         }
     `;
     document.head.appendChild(style);
@@ -167,58 +158,59 @@
     }
 
     /**
-     * Helper to create a YouTube button element (uses span if inside another button for HTML5 compliance).
+     * Helper to create a YouTube button element.
      */
-    function createYouTubeButton(getMetadataFn, extraClass = '', isSpan = false) {
-        const btn = document.createElement(isSpan ? 'span' : 'button');
-        if (!isSpan) {
-            btn.type = 'button';
-        } else {
-            btn.setAttribute('role', 'button');
-            btn.setAttribute('tabindex', '0');
-        }
-        btn.className = `s2yt-btn ${extraClass}`.trim();
+    function createYouTubeButton(getMetadataFn, extraClass) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `s2yt-btn ${extraClass}`;
         btn.innerHTML = YOUTUBE_SVG;
         btn.title = 'Search on YouTube';
         btn.setAttribute('aria-label', 'Search on YouTube');
 
         btn.addEventListener('click', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
             const { artist, title } = getMetadataFn();
             openYouTubeSearch(artist, title, e);
+        });
+
+        // Spotify's global play/pause shortcut would otherwise consume Space
+        btn.addEventListener('keydown', (e) => {
+            if (e.key === ' ') e.stopPropagation();
         });
 
         return btn;
     }
 
     /**
-     * Extracts metadata (title and artist) for the main entity page (track, album, playlist, artist).
+     * Finds Spotify's save (+ / check) button. Only some layouts give it a test id, but it
+     * always exposes its saved state via aria-checked, which does not depend on UI language.
+     */
+    function findSaveButton(container) {
+        return container.querySelector('[data-testid="add-button"]') ||
+            container.querySelector('button[aria-checked]');
+    }
+
+    /**
+     * Joins the unique, non-empty texts of the given elements.
+     */
+    function joinTexts(elements) {
+        const texts = Array.from(elements).map(el => el.textContent.trim()).filter(Boolean);
+        return [...new Set(texts)].join(', ');
+    }
+
+    /**
+     * Extracts metadata (title and creator) for the main entity page (track, album, playlist).
+     * Limited to the page header: artist links elsewhere belong to unrelated tracks.
      */
     function getEntityPageMetadata() {
-        const main = document.querySelector('main') || document.querySelector('#main-view') || document.body;
+        const main = document.querySelector('main') || document.body;
+        const header = main.querySelector('[data-testid="entity-header"]') || main;
+        const titleEl = header.querySelector('h1');
 
-        const titleEl = main.querySelector('h1[data-testid="entityTitle"]') ||
-            main.querySelector('h1[dir="auto"]') ||
-            main.querySelector('h1') ||
-            main.querySelector('[data-testid="track-title"]');
-
-        const title = titleEl ? titleEl.textContent.trim() : '';
-
-        const headerContainer = (titleEl && titleEl.closest('[data-testid="entityHeader"], header, section, div')) || main;
-        const artistEls = headerContainer.querySelectorAll('[data-testid="creator-link"], [data-testid="entity-header-creator-name"] a, a[href*="/artist/"]');
-
-        let artist = '';
-        if (artistEls.length > 0) {
-            artist = Array.from(artistEls).map(el => el.textContent.trim()).filter(Boolean).join(', ');
-        } else {
-            const fallbackArtistEls = main.querySelectorAll('a[href*="/artist/"]');
-            if (fallbackArtistEls.length > 0) {
-                artist = Array.from(fallbackArtistEls).map(el => el.textContent.trim()).filter(Boolean).slice(0, 3).join(', ');
-            }
-        }
-
-        return { artist, title };
+        return {
+            artist: joinTexts(header.querySelectorAll('[data-testid="creator-link"]')),
+            title: titleEl ? titleEl.textContent.trim() : ''
+        };
     }
 
     /**
@@ -230,36 +222,21 @@
             return;
         }
 
-        const widget = document.querySelector('[data-testid="now-playing-widget"]') ||
-            document.querySelector('[data-testid="now-playing-bar"]') ||
-            document.querySelector('.now-playing-bar');
+        // Do not fall back to the whole player bar: it renders before the widget does, and a
+        // button added to it at that moment would stay outside the track info area.
+        const widget = document.querySelector('[data-testid="now-playing-widget-v2"], [data-testid="now-playing-widget"]');
 
         if (!widget) return;
 
-        const existingBtns = widget.querySelectorAll('.s2yt-now-playing');
-        if (existingBtns.length > 0) {
-            for (let i = 1; i < existingBtns.length; i++) {
-                existingBtns[i].remove();
-            }
-            return;
-        }
+        const btn = widget.querySelector('.s2yt-now-playing') ||
+            createYouTubeButton(() => getNowPlayingMetadata(widget), 's2yt-now-playing');
 
-        const targetContainer = widget.querySelector('[data-testid="track-info"]') ||
-            widget.querySelector('.now-playing-bar__left') ||
-            widget;
-
-        const btn = createYouTubeButton(() => getNowPlayingMetadata(widget), 's2yt-now-playing');
-
-        const saveButton = widget.querySelector('[data-testid="add-button"]') ||
-            widget.querySelector('button[aria-label*="Save"]') ||
-            widget.querySelector('button[aria-label*="Uložiť"]') ||
-            widget.querySelector('button[aria-label*="Add"]') ||
-            widget.querySelector('button[aria-label*="Pridať"]');
-
-        if (saveButton && saveButton.parentNode) {
-            saveButton.parentNode.insertBefore(btn, saveButton.nextSibling);
-        } else {
-            targetContainer.appendChild(btn);
+        // The save button can render later than the widget, so correct the position on each scan
+        const saveButton = findSaveButton(widget);
+        if (saveButton) {
+            if (saveButton.nextElementSibling !== btn) saveButton.after(btn);
+        } else if (!btn.isConnected) {
+            widget.appendChild(btn);
         }
     }
 
@@ -267,21 +244,12 @@
      * Extract metadata from Now Playing bar widget.
      */
     function getNowPlayingMetadata(widget) {
-        const titleEl = widget.querySelector('[data-testid="context-item-link"]') ||
-            widget.querySelector('[data-testid="now-playing-widget"] a[href*="/track/"]') ||
-            widget.querySelector('[data-testid="now-playing-widget"] a[href*="/album/"]') ||
-            widget.querySelector('a[data-testid="now-playing-link"]');
-
+        const titleEl = widget.querySelector('[data-testid="context-item-link"]');
         const title = titleEl ? titleEl.textContent.trim() : '';
 
-        const artistEls = widget.querySelectorAll('[data-testid="context-item-author"] a, [data-testid="now-playing-widget"] a[href*="/artist/"]');
-        let artist = '';
-        if (artistEls.length > 0) {
-            artist = Array.from(artistEls).map(el => el.textContent.trim()).filter(Boolean).join(', ');
-        } else {
-            const fallbackArtistEl = widget.querySelector('[data-testid="context-item-author"]') || widget.querySelector('.artist-name');
-            artist = fallbackArtistEl ? fallbackArtistEl.textContent.trim() : '';
-        }
+        // Podcasts have no artist link, only the byline text
+        const artist = joinTexts(widget.querySelectorAll('a[href*="/artist/"]')) ||
+            joinTexts(widget.querySelectorAll('[data-testid="now-playing-widget-v2-byline"], [data-testid="context-item-author"]'));
 
         return { artist, title };
     }
@@ -290,27 +258,20 @@
      * 2. PROCESS TRACKLIST ROWS (Playlists, Albums, Search, Artist Top Tracks)
      */
     function processTracklistRows() {
-        const rows = document.querySelectorAll('[data-testid="tracklist-row"]');
+        document.querySelectorAll('[data-testid="tracklist-row"]').forEach(row => {
+            const saveButton = findSaveButton(row);
+            if (!saveButton || row.querySelector('.s2yt-btn-row')) return;
 
-        rows.forEach(row => {
-            const addBtn = row.querySelector('[data-testid="add-button"]') ||
-                row.querySelector('button[aria-label*="Save"]') ||
-                row.querySelector('button[aria-label*="Uložiť"]') ||
-                row.querySelector('button[aria-label*="Add"]') ||
-                row.querySelector('button[aria-label*="Pridať"]') ||
-                row.querySelector('button[aria-label*="knižnic"]') ||
-                row.querySelector('button[aria-label*="library"]');
+            saveButton.before(createYouTubeButton(() => getTracklistRowMetadata(row), 's2yt-btn-row'));
+        });
 
-            if (!addBtn) return;
+        // The "All" search results mix songs with artists, albums and playlists in generic rows
+        document.querySelectorAll('main [role="row"] [data-testid="title"] a[href*="/track/"]').forEach(link => {
+            const row = link.closest('[role="row"]');
+            const saveButton = findSaveButton(row);
+            if (!saveButton || row.querySelector('.s2yt-btn-row')) return;
 
-            // Skip if addBtn already has our YouTube button
-            if (addBtn.querySelector('.s2yt-btn-row')) return;
-
-            addBtn.classList.add('s2yt-add-wrapper');
-
-            // Create span button (valid HTML5 inside button element)
-            const btn = createYouTubeButton(() => getTracklistRowMetadata(row), 's2yt-btn-row', true);
-            addBtn.appendChild(btn);
+            saveButton.parentElement.prepend(createYouTubeButton(() => getTracklistRowMetadata(row), 's2yt-btn-row'));
         });
     }
 
@@ -319,6 +280,7 @@
      */
     function getTracklistRowMetadata(row) {
         const titleEl = row.querySelector('[data-testid="internal-track-link"]') ||
+            row.querySelector('[data-testid="title"] a') ||
             row.querySelector('a[href*="/track/"]') ||
             row.querySelector('.standalone-ellipsis-one-line') ||
             row.querySelector('div[dir="auto"]');
@@ -328,11 +290,8 @@
         // Clean up video/audio prefixes like "Hudobné video • "
         title = title.replace(/^(Hudobné video|Music video|Audio)\s*•\s*/i, '').trim();
 
-        const artistEls = row.querySelectorAll('a[href*="/artist/"]');
-        let artist = '';
-        if (artistEls.length > 0) {
-            artist = Array.from(artistEls).map(el => el.textContent.trim()).filter(Boolean).join(', ');
-        } else {
+        let artist = joinTexts(row.querySelectorAll('a[href*="/artist/"]'));
+        if (!artist) {
             const secondaryTextEl = row.querySelector('span[dir="auto"]:not(:first-child)');
             artist = secondaryTextEl ? secondaryTextEl.textContent.trim() : '';
         }
@@ -365,16 +324,8 @@
 
         const btn = createYouTubeButton(getEntityPageMetadata, 's2yt-btn-action-bar');
 
-        const addBtn = actionBarRow.querySelector('[data-testid="add-button"]') ||
-            actionBarRow.querySelector('button[aria-label*="Save"]') ||
-            actionBarRow.querySelector('button[aria-label*="Uložiť"]') ||
-            actionBarRow.querySelector('button[aria-label*="Add"]') ||
-            actionBarRow.querySelector('button[aria-label*="Pridať"]');
-
-        const moreBtn = actionBarRow.querySelector('[data-testid="more-button"]') ||
-            actionBarRow.querySelector('button[aria-label*="More"]') ||
-            actionBarRow.querySelector('button[aria-label*="Viac"]');
-
+        const addBtn = findSaveButton(actionBarRow);
+        const moreBtn = actionBarRow.querySelector('[data-testid="more-button"]');
         const playBtn = actionBarRow.querySelector('[data-testid="play-button"]');
 
         if (addBtn && addBtn.parentNode) {
@@ -406,12 +357,7 @@
 
         const btn = createYouTubeButton(getEntityPageMetadata, 's2yt-btn-top-bar');
 
-        const addBtn = topBarContent.querySelector('[data-testid="add-button"]') ||
-            topBarContent.querySelector('button[aria-label*="Save"]') ||
-            topBarContent.querySelector('button[aria-label*="Uložiť"]') ||
-            topBarContent.querySelector('button[aria-label*="Add"]') ||
-            topBarContent.querySelector('button[aria-label*="Pridať"]');
-
+        const addBtn = findSaveButton(topBarContent);
         const playBtn = topBarContent.querySelector('[data-testid="play-button"]');
 
         if (addBtn && addBtn.parentNode) {
@@ -434,9 +380,13 @@
         processTopBar();
     }
 
-    function debouncedScan() {
-        if (scanTimeout) clearTimeout(scanTimeout);
-        scanTimeout = setTimeout(scanSpotifyUI, 200);
+    // Throttled rather than debounced: continuous page updates must not postpone the scan
+    function scheduleScan() {
+        if (scanTimeout) return;
+        scanTimeout = setTimeout(() => {
+            scanTimeout = null;
+            scanSpotifyUI();
+        }, 200);
     }
 
     // Initial execution
@@ -447,7 +397,7 @@
     }
 
     // Observe dynamic SPA changes
-    const observer = new MutationObserver(debouncedScan);
+    const observer = new MutationObserver(scheduleScan);
     observer.observe(document.body, {
         childList: true,
         subtree: true
