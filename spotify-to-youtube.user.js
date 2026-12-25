@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Spotify to YouTube Search
 // @namespace    https://github.com/NightMean/Spotify-To-Youtube-Search
-// @version      1.1.2
+// @version      1.1.3
 // @description  Attaches an always-visible YouTube search button directly to Spotify's + button, main action bar, top bar, and player bar.
 // @author       NightMean
 // @match        https://open.spotify.com/*
@@ -55,10 +55,10 @@
             outline: 2px solid currentColor;
         }
 
-        /* Main Entity Action Bar Button */
+        /* Main Entity Action Bar Button: same 32px size as Spotify's icons next to it */
         .s2yt-btn-action-bar {
-            width: 40px;
-            height: 40px;
+            width: 32px;
+            height: 32px;
             padding: 0;
             margin: 0;
             color: var(--text-subdued, #b3b3b3);
@@ -70,8 +70,8 @@
         }
 
         .s2yt-btn-action-bar svg {
-            width: 24px;
-            height: 24px;
+            width: 32px;
+            height: 32px;
         }
 
         /* Top Navigation Bar Button */
